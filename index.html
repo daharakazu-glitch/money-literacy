@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>金融リテラシー 実力診断クイズ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Calm Harmony -->
+    <!-- Application Structure Plan: アプリの構造を、インタラクティブな資料閲覧形式から、4択クイズ形式に完全に変更する。「スタート画面」「クイズ画面」「結果画面」の3つのビューで構成し、ユーザーが能動的に知識を試し、間違えた部分を即座に確認・学習できるフローを設計。解答後には解説モーダルを表示し、根拠となる資料ページへの参照を記載することで、クイズと資料の連携を強化する。この構成により、学習内容の定着度を測り、効率的な復習を促す。 -->
+    <!-- Visualization & Content Choices: 【クイズUI】Goal:知識の理解度を測定する→Viz:テキストベースの設問と選択肢ボタン→Interaction:選択肢をクリックすると正誤が判定され、解説モーダルが自動表示される。【進捗表示】Goal:クイズ全体の進行度を把握させる→Viz:プログレスバー→Interaction:問題を進めるごとにバーが伸びる。【結果表示】Goal:学習成果を可視化する→Viz:スコア表示とメッセージ→Interaction:「もう一度挑戦」ボタンでクイズをリセットできる。インタラクティブなシミュレーターから、知識定着を主眼に置いたクイズ形式へと変更。SVG/Mermaidは使用しない。 -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Noto Sans JP', 'Inter', sans-serif;
+            background-color: #F8F9FA;
+        }
+        .quiz-container {
+            max-width: 700px;
+            margin: auto;
+        }
+        .answer-btn {
+            transition: all 0.2s ease-in-out;
+        }
+        .answer-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+        }
+        .answer-btn.correct {
+            background-color: #22C55E !important;
+            color: white;
+            border-color: #16A34A;
+        }
+        .answer-btn.incorrect {
+            background-color: #EF4444 !important;
+            color: white;
+            border-color: #DC2626;
+        }
+        .modal {
+            transition: opacity 0.3s ease;
+        }
+    </style>
+</head>
+<body class="text-gray-800 antialiased">
+
+    <div id="app" class="quiz-container p-4 sm:p-8">
+        
+        <div id="start-screen" class="relative text-center bg-white p-8 sm:p-12 rounded-2xl shadow-lg overflow-hidden">
+            <!-- Decorative elements -->
+            <div class="absolute -top-4 -left-4 w-24 h-24 bg-blue-100 rounded-full opacity-50 z-0"></div>
+            <div class="absolute -bottom-8 -right-8 w-32 h-32 border-8 border-green-200 rounded-full opacity-60 z-0"></div>
+            <div class="absolute top-1/2 -right-4 sm:-right-2 transform -translate-y-1/2 text-5xl opacity-10 rotate-12 z-0">💰</div>
+            <div class="absolute bottom-8 left-8 text-6xl opacity-10 -rotate-12 z-0">📈</div>
+            <div class="absolute top-8 right-8 text-5xl opacity-10 rotate-6 z-0">💡</div>
+
+            <div class="relative z-10">
+                <h1 class="text-3xl font-bold text-gray-900 mb-4">金融リテラシー 実力診断クイズ</h1>
+                <p class="text-gray-600 mb-8">高校生のための金融リテラシー講座で学んだ知識を試してみよう！全18問の中からランダムで10問が出題されます。</p>
+                <button id="start-btn" class="bg-blue-600 text-white font-bold py-3 px-8 rounded-lg shadow-md hover:bg-blue-700 transition-transform transform hover:scale-105">クイズを始める</button>
+            </div>
+        </div>
+
+        <div id="quiz-screen" class="hidden">
+            <div class="mb-6">
+                <div class="flex justify-between items-center mb-2">
+                    <button class="home-btn text-sm text-gray-500 hover:text-blue-600 font-semibold">← 最初に戻る</button>
+                    <p class="text-sm font-semibold text-blue-700">問題 <span id="question-number"></span>/10</p>
+                    <p class="text-sm font-semibold text-gray-600">スコア: <span id="score">0</span></p>
+                </div>
+                <div class="w-full bg-gray-200 rounded-full h-2.5">
+                    <div id="progress-bar" class="bg-blue-600 h-2.5 rounded-full" style="width: 0%"></div>
+                </div>
+            </div>
+            
+            <div class="bg-white p-6 sm:p-8 rounded-xl shadow-lg">
+                <h2 id="question-text" class="text-xl font-semibold text-gray-800 mb-6 min-h-[6rem]"></h2>
+                <div id="answer-buttons" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                </div>
+            </div>
+            <div class="mt-6 text-center">
+                <button id="next-btn" class="bg-gray-400 text-white font-bold py-2 px-10 rounded-lg shadow-md transition-colors" disabled>次へ</button>
+            </div>
+        </div>
+
+        <div id="result-screen" class="hidden text-center bg-white p-8 rounded-xl shadow-lg relative">
+            <button class="home-btn absolute top-6 left-6 text-sm text-gray-500 hover:text-blue-600 font-semibold">← 最初に戻る</button>
+            <h2 class="text-2xl font-bold text-gray-900 mb-4 pt-4">クイズ終了！</h2>
+            <p class="text-4xl font-bold text-blue-600 mb-2"><span id="final-score"></span> / 10</p>
+            <p id="result-message" class="text-gray-600 mb-8"></p>
+            <button id="retry-btn" class="bg-blue-600 text-white font-bold py-3 px-8 rounded-lg shadow-md hover:bg-blue-700 transition-colors">もう一度挑戦する</button>
+        </div>
+
+    </div>
+
+    <div id="modal" class="modal fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden opacity-0 z-50">
+        <div class="bg-white rounded-lg shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
+            <div class="p-6">
+                <div class="flex justify-between items-start mb-4">
+                    <h3 id="modal-title" class="text-2xl font-bold"></h3>
+                    <button id="modal-close" class="text-gray-400 hover:text-gray-600 text-3xl leading-none">&times;</button>
+                </div>
+                <div id="modal-visual" class="mb-4 p-4 bg-gray-50 rounded-lg flex items-center justify-center"></div>
+                <div id="modal-content" class="text-gray-700 space-y-3"></div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const allQuestions = [
+            {
+                question: "お金が持つ3つの役割として、正しくないものは次のうちどれ？",
+                answers: [
+                    { text: "価値の尺度", correct: false },
+                    { text: "価値の貯蔵", correct: false },
+                    { text: "交換・流通の手段", correct: false },
+                    { text: "資産の運用", correct: true }
+                ],
+                explanation: "お金の基本的な3つの役割は「交換（モノの売買）」「尺度（モノの価値を測る）」「貯蔵（未来のために蓄える）」です。「資産の運用」は投資などお金を働かせる活動を指し、基本的な役割とは異なります。",
+                visual: `
+                    <div class="flex flex-col sm:flex-row justify-around text-center w-full gap-2">
+                        <div class="p-3 bg-blue-100 rounded-lg flex-1">
+                            <p class="font-bold text-blue-800">交換・流通</p>
+                            <p class="text-sm text-blue-700">モノの売買</p>
+                        </div>
+                        <div class="p-3 bg-green-100 rounded-lg flex-1">
+                            <p class="font-bold text-green-800">価値の尺度</p>
+                            <p class="text-sm text-green-700">価値を測る</p>
+                        </div>
+                        <div class="p-3 bg-yellow-100 rounded-lg flex-1">
+                            <p class="font-bold text-yellow-800">価値の貯蔵</p>
+                            <p class="text-sm text-yellow-700">蓄える</p>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                question: "ローン（貸付）の金利に関する説明として、最も適切なものはどれ？",
+                answers: [
+                    { text: "使い道が自由なローンほど、金利は低くなる傾向がある。", correct: false },
+                    { text: "住宅ローンのように使い道が限定されている方が、金利は高くなる。", correct: false },
+                    { text: "使い道が自由なローンほど、金利は高くなる傾向がある。", correct: true },
+                    { text: "ローンを組む人の信用度と金利は関係ない。", correct: false }
+                ],
+                explanation: "一般的に、住宅ローンのように使い道が限定されているローンは、貸す側にとってリスクが低いため金利が低く設定されます。一方、使い道が自由なカードローンなどはリスクが高まるため、金利も高くなる傾向があります。",
+                visual: `
+                    <div class="w-full text-center">
+                        <div class="mb-2"><span class="bg-red-100 text-red-800 px-3 py-1 rounded-full font-semibold">使い道が自由</span> ➜ <span class="font-bold text-lg text-red-600">金利が高い</span></div>
+                        <div><span class="bg-green-100 text-green-800 px-3 py-1 rounded-full font-semibold">使い道が限定</span> ➜ <span class="font-bold text-lg text-green-600">金利が低い</span></div>
+                    </div>
+                `
+            },
+            {
+                question: "クレジットカードの「リボ払い」に関する説明として、最も注意すべき点はどれ？",
+                answers: [
+                    { text: "毎月の支払額が一定なので、家計管理がしやすい。", correct: false },
+                    { text: "手数料がかからないため、分割払いよりお得である。", correct: false },
+                    { text: "支払残高が減りにくく、気づかないうちに総支払額が大きくなる可能性がある。", correct: true },
+                    { text: "利用金額に関わらず、1年で必ず完済する仕組みである。", correct: false }
+                ],
+                explanation: "リボ払いは毎月の支払額が一定で管理しやすい一方、手数料（金利）がかかります。支払残高がなかなか減らず、返済が長期化することで結果的に多額の手数料を支払うことになる可能性があるため、計画的な利用が非常に重要です。",
+                visual: `
+                    <div class="text-sm text-center">
+                        <div class="flex items-center justify-center space-x-2">
+                            <div class="p-2 bg-gray-200 rounded">買い物① 2万円</div>
+                            <div class="p-2 bg-gray-200 rounded">買い物② 7万円</div>
+                        </div>
+                        <div class="text-2xl my-2">➜</div>
+                        <div class="p-2 bg-blue-100 text-blue-800 rounded font-bold">支払残高 10万円</div>
+                        <div class="text-2xl my-2">➜</div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="p-2 bg-red-100 text-red-800 rounded">毎月返済 5千円</div>
+                            <div class="p-2 bg-red-100 text-red-800 rounded">毎月返済 5千円</div>
+                            <div class="p-2 bg-red-100 text-red-800 rounded">...続く (＋手数料)</div>
+                            <div class="p-2 bg-red-100 text-red-800 rounded">...続く (＋手数料)</div>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                question: "「投資」と「預貯金」の最も大きな違いは何か？",
+                answers: [
+                    { text: "投資は元本が保証されているが、預貯金は保証されていない。", correct: false },
+                    { text: "預貯金は収益性が高いが、投資は収益性が低い。", correct: false },
+                    { text: "投資は元本割れのリスクがあるが、預貯金は原則として元本が保証されている。", correct: true },
+                    { text: "どちらも同じもので、呼び方が違うだけである。", correct: false }
+                ],
+                explanation: "預貯金は、預けた金額（元本）が減らない安全性の高い金融商品です。一方、投資は預貯金より大きな利益が期待できる可能性がある反面、運用成果によっては元本割れ（投資した金額より資産が減ってしまう）のリスクがあります。",
+                visual: `
+                    <div class="w-full flex justify-around text-center">
+                        <div>
+                            <p class="font-bold text-lg">預貯金</p>
+                            <p class="text-green-600 font-semibold">安全性 ◎</p>
+                            <p class="text-red-600 font-semibold">収益性 △</p>
+                            <p class="text-sm">元本保証あり</p>
+                        </div>
+                        <div class="border-l mx-4"></div>
+                        <div>
+                            <p class="font-bold text-lg">投資</p>
+                            <p class="text-red-600 font-semibold">安全性 △</p>
+                            <p class="text-green-600 font-semibold">収益性 ◎</p>
+                            <p class="text-sm">元本保証なし</p>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                question: "NISA（少額投資非課税制度）の最大のメリットは何か？",
+                answers: [
+                    { text: "投資で得た利益（配当金や譲渡益など）に税金がかからないこと。", correct: true },
+                    { text: "投資した金額（元本）が国によって保証されること。", correct: false },
+                    { text: "18歳未満でも親の同意なしで口座開設ができること。", correct: false },
+                    { text: "必ず利益が出ることを約束する制度であること。", correct: false }
+                ],
+                explanation: "NISAは、通常であれば投資の利益に対して約20%かかる税金が非課税になる制度です。これにより、得られた利益をそのまま受け取ることができるため、効率的な資産形成に繋がります。",
+                visual: `
+                    <div class="flex w-full justify-around text-center text-sm">
+                        <div class="flex-1">
+                             <p class="font-bold mb-2">通常</p>
+                             <div class="bg-blue-200 p-2 rounded-t-lg">利益 10万円</div>
+                             <div class="bg-red-200 p-1 text-red-800">税金(約20%)</div>
+                             <div class="bg-blue-100 p-2 rounded-b-lg font-bold">手取り 約8万円</div>
+                        </div>
+                        <div class="flex items-center text-2xl mx-4 font-bold">VS</div>
+                         <div class="flex-1">
+                             <p class="font-bold mb-2">NISA</p>
+                             <div class="bg-green-200 p-2 rounded-t-lg">利益 10万円</div>
+                             <div class="bg-green-100 p-1 text-green-800">税金なし</div>
+                             <div class="bg-green-100 p-2 rounded-b-lg font-bold">手取り 10万円</div>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                question: "キャッシュレス決済のうち、支払い方法が「後払い」に分類されるものはどれ？",
+                answers: [
+                    { text: "交通系ICカードなどの電子マネー", correct: false },
+                    { text: "クレジットカード", correct: true },
+                    { text: "デビットカード", correct: false },
+                    { text: "QRコード決済のチャージ残高からの支払い", correct: false }
+                ],
+                explanation: "クレジットカードは、カード会社が代金を一時的に立て替え、後日まとめて利用者の口座から引き落とす「後払い」の仕組みです。電子マネーは「前払い」、デビットカードは「即時払い」が基本です。",
+                visual: `
+                    <div class="space-y-2 text-sm">
+                        <div class="p-2 bg-yellow-100 rounded"><strong>前払い：</strong>電子マネー, QRコード(チャージ)</div>
+                        <div class="p-2 bg-blue-100 rounded"><strong>即時払い：</strong>デビットカード</div>
+                        <div class="p-2 bg-purple-100 rounded"><strong>後払い：</strong>クレジットカード</div>
+                    </div>
+                `
+            },
+            {
+                question: "「友人を紹介すると報酬がもらえる」と言って商品を契約させ、販売組織を拡大していく手口を何と呼ぶか？",
+                answers: [
+                    { text: "特殊詐欺", correct: false },
+                    { text: "ヤミ金融", correct: false },
+                    { text: "マルチ商法", correct: true },
+                    { text: "闇バイト", correct: false }
+                ],
+                explanation: "個人を販売員として勧誘し、その人にさらに次の販売員を勧誘させることで、連鎖的に組織を拡大していく取引を「マルチ商法（連鎖販売取引）」と呼びます。友人関係のトラブルに発展しやすいため注意が必要です。",
+                visual: `
+                    <div class="text-center">
+                        <span class="p-2 bg-gray-200 rounded-full">あなた</span>
+                        <div class="flex justify-center space-x-4 my-2">
+                            <span class="text-2xl">↙</span>
+                            <span class="text-2xl">↓</span>
+                            <span class="text-2xl">↘</span>
+                        </div>
+                         <div class="flex justify-center space-x-4">
+                            <span class="p-2 bg-blue-100 rounded-full">友人A</span>
+                            <span class="p-2 bg-blue-100 rounded-full">友人B</span>
+                            <span class="p-2 bg-blue-100 rounded-full">友人C</span>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                question: "投資のリスクを軽減するための方法として、資料で紹介されていないものはどれ？",
+                answers: [
+                    { text: "長期投資", correct: false },
+                    { text: "積立投資", correct: false },
+                    { text: "分散投資", correct: false },
+                    { text: "短期集中投資", correct: true }
+                ],
+                explanation: "投資のリスクを抑える基本的な方法として「長期（長い目で見る）」「積立（コツコツ続ける）」「分散（投資先を分ける）」が挙げられます。「短期集中投資」は、特定の資産に短期間で大きな資金を投じる方法で、リスクが高くなる傾向があります。",
+                visual: `
+                    <div class="flex flex-col sm:flex-row justify-around text-center w-full gap-2 text-sm">
+                        <div class="p-3 bg-blue-100 rounded-lg flex-1">
+                            <p class="font-bold text-blue-800">長期投資</p>
+                            <p>長い目で運用</p>
+                        </div>
+                        <div class="p-3 bg-green-100 rounded-lg flex-1">
+                            <p class="font-bold text-green-800">積立投資</p>
+                            <p>コツコツ継続</p>
+                        </div>
+                        <div class="p-3 bg-yellow-100 rounded-lg flex-1">
+                            <p class="font-bold text-yellow-800">分散投資</p>
+                            <p>投資先を分ける</p>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                question: "SNSなどで「楽で簡単、高収入」をうたう仕事の募集を見つけた場合、最も適切な行動はどれ？",
+                answers: [
+                    { text: "すぐに連絡して、詳しい仕事内容を聞いてみる。", correct: false },
+                    { text: "一度だけなら問題ないだろうと考え、応募してみる。", correct: false },
+                    { text: "犯罪に加担させられる「闇バイト」の可能性を疑い、絶対に応募しない。", correct: true },
+                    { text: "友人にも教えて、一緒にお金を稼ぐ。", correct: false }
+                ],
+                explanation: "「楽で簡単、高収入」といった甘い言葉で募集されている仕事は、特殊詐欺の受け子や出し子といった犯罪行為の実行役である「闇バイト」の可能性が非常に高いです。一度関わると抜け出せなくなる危険があるため、絶対に応募してはいけません。",
+                visual: `
+                    <div class="p-4 bg-red-100 border-l-4 border-red-500 text-red-700">
+                        <p class="font-bold">「楽・簡単・高収入」は危険！</p>
+                        <p>➜ 犯罪の可能性を疑う</p>
+                    </div>
+                `
+            },
+            {
+                question: "金融商品やサービスの契約トラブルに遭った際に、まず相談すべき専門窓口の電話番号はどれ？",
+                answers: [
+                    { text: "110番（警察への事件・事故の通報）", correct: false },
+                    { text: "119番（消防・救急）", correct: false },
+                    { text: "188番（消費者ホットライン）", correct: true },
+                    { text: "#9110（警察相談専用電話）", correct: false }
+                ],
+                explanation: "商品やサービスの契約に関するトラブルなど、消費生活全般についての相談は「消費者ホットライン188（いやや！）」番に電話します。身近な消費生活センターや相談窓口を案内してくれます。",
+                visual: `
+                    <div class="text-center">
+                        <p class="text-gray-600">困ったときは一人で悩まず...</p>
+                        <p class="text-5xl font-bold text-blue-600 my-2">☎ 188</p>
+                        <p class="font-semibold">消費者ホットラインへ！</p>
+                    </div>
+                `
+            },
+            {
+                question: "普段の生活における収入と支出のバランスを管理し、記録することを一般的に何と呼びますか？",
+                answers: [
+                    { text: "資産運用", correct: false },
+                    { text: "家計管理", correct: true },
+                    { text: "損益計算", correct: false },
+                    { text: "財務分析", correct: false }
+                ],
+                explanation: "日々の収入と支出を把握し、お金の流れを管理することを「家計管理」と言います。家計簿をつけたり、アプリを活用したりする方法があります。",
+                visual: `
+                    <div class="w-full bg-gray-100 p-3 rounded-lg flex items-center justify-between text-sm">
+                        <div class="text-green-600 font-bold text-lg">収入</div>
+                        <div class="text-gray-500">－</div>
+                        <div class="text-red-600 font-bold text-lg">支出</div>
+                        <div class="text-gray-500">＝</div>
+                        <div class="text-blue-600 font-bold text-lg">貯蓄</div>
+                    </div>
+                `
+            },
+            {
+                question: "奨学金制度のうち、卒業後に返済の必要があるのはどちらですか？",
+                answers: [
+                    { text: "給付型奨学金", correct: false },
+                    { text: "貸与型奨学金", correct: true },
+                    { text: "どちらも返済の必要がある", correct: false },
+                    { text: "どちらも返済の必要はない", correct: false }
+                ],
+                explanation: "「貸与型」は、学費を借りる制度なので卒業後に返済義務が生じます。「給付型」は、返済の必要がない奨学金ですが、学業成績や家計に関する基準が設けられている場合が多いです。",
+                visual: `
+                    <div class="flex justify-around text-center w-full">
+                        <div>
+                            <p class="font-bold">給付型</p>
+                            <p class="text-green-600">返済不要</p>
+                        </div>
+                        <div>
+                            <p class="font-bold">貸与型</p>
+                            <p class="text-red-600">返済必要</p>
+                        </div>
+                    </div>
+                `
+            },
+            {
+                question: "応援したい自治体に寄付をすることで、返礼品がもらえたり、税金の控除が受けられたりする制度は何ですか？",
+                answers: [
+                    { text: "NISA", correct: false },
+                    { text: "iDeCo", correct: false },
+                    { text: "ふるさと納税", correct: true },
+                    { text: "財形貯蓄", correct: false }
+                ],
+                explanation: "「ふるさと納税」は、自分の故郷や応援したい自治体を選んで寄付ができる制度です。寄付額に応じて特産品などの返礼品を受け取れるほか、自己負担額の2,000円を除いた全額が所得税や住民税から控除されます。",
+                visual: `
+                    <div class="text-center text-sm">
+                        <div class="p-2 bg-blue-100 rounded-full inline-block">あなた</div>
+                        <div class="my-1">↓ <span class="font-bold">寄付</span></div>
+                        <div class="p-2 bg-green-100 rounded-full inline-block">自治体</div>
+                        <div class="my-1">↓ <span class="font-bold">返礼品・税金控除</span></div>
+                        <div class="p-2 bg-blue-100 rounded-full inline-block">あなた</div>
+                    </div>
+                `
+            },
+            {
+                question: "訪問販売で商品を契約してしまった後、一定期間内であれば無条件で契約を解除できる制度は何ですか？",
+                answers: [
+                    { text: "リコール制度", correct: false },
+                    { text: "PL法", correct: false },
+                    { text: "下取り制度", correct: false },
+                    { text: "クーリング・オフ制度", correct: true }
+                ],
+                explanation: "クーリング・オフは、訪問販売や電話勧誘など特定の取引において、消費者が冷静に考える時間を与え、一定期間内であれば理由を問わず契約を解除できる制度です。通常、契約書面を受け取った日から8日以内です。",
+                visual: `
+                    <div class="text-center">
+                        <div class="p-3 bg-red-100 text-red-800 rounded-lg mb-2">「契約します！」</div>
+                        <p class="text-sm text-gray-600">（...冷静に考えたら不要かも）</p>
+                        <div class="p-3 bg-green-100 text-green-800 rounded-lg mt-2">「やっぱり契約やめます！」</div>
+                        <p class="font-bold mt-1">OK！ (一定期間内)</p>
+                    </div>
+                `
+            },
+            {
+                question: "価格が変動する金融商品を、毎月1万円ずつなど、常に一定の金額で定期的に購入していく投資手法の名称は？",
+                answers: [
+                    { text: "ドル・コスト平均法", correct: true },
+                    { text: "ナンピン買い", correct: false },
+                    { text: "一括投資", correct: false },
+                    { text: "分散投資", correct: false }
+                ],
+                explanation: "「ドル・コスト平均法」は、定期的に一定額を投資することで、価格が高いときには少なく、安いときには多く購入することになり、結果的に平均購入単価を抑える効果が期待できる手法です。積立投資でよく用いられます。",
+                visual: `
+                    <div class="text-sm">
+                        <p class="text-center mb-2">毎月1万円ずつ投資</p>
+                        <div class="flex justify-around text-center">
+                            <div><p class="font-bold">価格が高い時</p><p>少しだけ購入</p></div>
+                            <div><p class="font-bold">価格が安い時</p><p>たくさん購入</p></div>
+                        </div>
+                        <p class="text-center mt-2 font-semibold text-blue-700">➜ 平均購入単価が安定</p>
+                    </div>
+                `
+            },
+            {
+                question: "2022年4月1日から、親の同意がなくても様々な契約（携帯電話の契約、ローンを組むなど）が可能になった年齢は？",
+                answers: [
+                    { text: "20歳", correct: false },
+                    { text: "18歳", correct: true },
+                    { text: "16歳", correct: false },
+                    { text: "22歳", correct: false }
+                ],
+                explanation: "2022年4月1日に民法が改正され、成年年齢が20歳から18歳に引き下げられました。これにより、18歳、19歳の方は親の同意なしに契約ができるようになった一方、契約に対する責任も自身で負うことになります。",
+                visual: `
+                    <div class="text-center">
+                        <p class="text-lg">成年年齢</p>
+                        <span class="text-3xl font-bold text-red-500">20歳</span>
+                        <span class="text-2xl mx-2">➜</span>
+                        <span class="text-3xl font-bold text-green-500">18歳</span>
+                        <p class="text-sm mt-2">（2022年4月1日〜）</p>
+                    </div>
+                `
+            },
+            {
+                question: "国や都道府県への登録をせず、法律で定められた上限を超える非常に高い金利で貸付を行う違法な金融業者を何と呼びますか？",
+                answers: [
+                    { text: "消費者金融", correct: false },
+                    { text: "信販会社", correct: false },
+                    { text: "ヤミ金（闇金融）", correct: true },
+                    { text: "ネット銀行", correct: false }
+                ],
+                explanation: "貸金業法で定められた登録を行わず、上限金利（年利20%など）を無視した法外な利息で貸付を行うのがヤミ金です。厳しい取り立てなど、様々なトラブルに巻き込まれるため、絶対に利用してはいけません。",
+                visual: `
+                    <div class="p-4 bg-black text-white rounded-lg text-center">
+                        <p class="text-xl font-bold text-red-500">ヤミ金</p>
+                        <p>・無登録</p>
+                        <p>・超高金利</p>
+                        <p class="font-bold mt-2">＝ 違法！</p>
+                    </div>
+                `
+            },
+            {
+                question: "借金の返済のために他の貸金業者から借金を繰り返す状態に陥り、返済総額が雪だるま式に増えてしまう状況を指す言葉は？",
+                answers: [
+                    { text: "債務整理", correct: false },
+                    { text: "自己破産", correct: false },
+                    { text: "一本化ローン", correct: false },
+                    { text: "多重債務", correct: true }
+                ],
+                explanation: "多重債務とは、複数の金融機関から借入があり、返済が困難になっている状態を指します。安易に借金を繰り返すと、利息が膨らみ返済が追いつかなくなる危険があります。",
+                visual: `
+                    <div class="text-center text-sm">
+                        <p class="p-2 bg-red-100 rounded-lg">A社から借金</p>
+                        <p class="my-1">↓ 返済のため…</p>
+                        <p class="p-2 bg-red-100 rounded-lg">B社から借金</p>
+                        <p class="my-1">↓ さらに返済のため…</p>
+                        <p class="p-2 bg-red-100 rounded-lg">C社から借金</p>
+                    </div>
+                `
+            }
+        ];
+
+        const startScreen = document.getElementById('start-screen');
+        const quizScreen = document.getElementById('quiz-screen');
+        const resultScreen = document.getElementById('result-screen');
+
+        const startBtn = document.getElementById('start-btn');
+        const nextBtn = document.getElementById('next-btn');
+        const retryBtn = document.getElementById('retry-btn');
+        const homeBtns = document.querySelectorAll('.home-btn');
+        
+        const questionNumberEl = document.getElementById('question-number');
+        const scoreEl = document.getElementById('score');
+        const progressBar = document.getElementById('progress-bar');
+        const questionTextEl = document.getElementById('question-text');
+        const answerButtonsEl = document.getElementById('answer-buttons');
+
+        const finalScoreEl = document.getElementById('final-score');
+        const resultMessageEl = document.getElementById('result-message');
+
+        const modal = document.getElementById('modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalContent = document.getElementById('modal-content');
+        const modalVisual = document.getElementById('modal-visual');
+        const modalClose = document.getElementById('modal-close');
+
+        let currentQuestionIndex, score, quizQuestions;
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        function startQuiz() {
+            shuffleArray(allQuestions);
+            quizQuestions = allQuestions.slice(0, 10);
+            currentQuestionIndex = 0;
+            score = 0;
+            startScreen.classList.add('hidden');
+            resultScreen.classList.add('hidden');
+            quizScreen.classList.remove('hidden');
+            nextBtn.textContent = '次へ';
+            updateScore();
+            showQuestion();
+        }
+
+        function showQuestion() {
+            resetState();
+            const question = quizQuestions[currentQuestionIndex];
+            questionNumberEl.textContent = currentQuestionIndex + 1;
+            progressBar.style.width = `${((currentQuestionIndex + 1) / quizQuestions.length) * 100}%`;
+            questionTextEl.textContent = question.question;
+
+            question.answers.forEach(answer => {
+                const button = document.createElement('button');
+                button.textContent = answer.text;
+                button.classList.add('answer-btn', 'w-full', 'bg-white', 'border', 'border-gray-300', 'text-gray-700', 'font-semibold', 'py-3', 'px-4', 'rounded-lg', 'shadow-sm');
+                button.addEventListener('click', () => selectAnswer(button, answer));
+                answerButtonsEl.appendChild(button);
+            });
+        }
+        
+        function resetState() {
+            nextBtn.disabled = true;
+            nextBtn.classList.add('bg-gray-400');
+            nextBtn.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+            while (answerButtonsEl.firstChild) {
+                answerButtonsEl.removeChild(answerButtonsEl.firstChild);
+            }
+        }
+
+        function selectAnswer(button, answer) {
+            Array.from(answerButtonsEl.children).forEach(btn => {
+                btn.disabled = true;
+            });
+
+            const correct = answer.correct;
+            let modalTitleText = '';
+            if (correct) {
+                score++;
+                updateScore();
+                button.classList.add('correct');
+                modalTitleText = '正解です！';
+            } else {
+                button.classList.add('incorrect');
+                modalTitleText = '不正解...';
+                const correctButton = Array.from(answerButtonsEl.children).find((btn, index) => quizQuestions[currentQuestionIndex].answers[index].correct);
+                correctButton.classList.add('correct');
+            }
+            
+            showExplanationModal(modalTitleText, quizQuestions[currentQuestionIndex].explanation, quizQuestions[currentQuestionIndex].visual);
+
+            if (quizQuestions.length > currentQuestionIndex + 1) {
+                nextBtn.textContent = '次へ';
+            } else {
+                nextBtn.textContent = '結果を見る';
+            }
+
+            nextBtn.disabled = false;
+            nextBtn.classList.remove('bg-gray-400');
+            nextBtn.classList.add('bg-blue-600', 'hover:bg-blue-700');
+        }
+
+        function showExplanationModal(title, content, visualHtml) {
+            modalTitle.textContent = title;
+            modalContent.innerHTML = `<p>${content}</p>`;
+            if (visualHtml) {
+                modalVisual.innerHTML = visualHtml;
+                modalVisual.classList.remove('hidden');
+            } else {
+                modalVisual.classList.add('hidden');
+            }
+            modal.classList.remove('hidden');
+            setTimeout(() => modal.classList.remove('opacity-0'), 10);
+        }
+
+        function closeModal() {
+            modal.classList.add('opacity-0');
+            setTimeout(() => modal.classList.add('hidden'), 300);
+        }
+        
+        function updateScore() {
+            scoreEl.textContent = score;
+        }
+
+        function handleNextButton() {
+            currentQuestionIndex++;
+            if (currentQuestionIndex < quizQuestions.length) {
+                showQuestion();
+            } else {
+                showResults();
+            }
+        }
+        
+        function showResults() {
+            quizScreen.classList.add('hidden');
+            resultScreen.classList.remove('hidden');
+            finalScoreEl.textContent = score;
+            let message = '';
+            if (score === 10) {
+                message = '素晴らしい！完璧な金融リテラシーです。';
+            } else if (score >= 7) {
+                message = '優秀です！この調子で知識を深めていきましょう。';
+            } else if (score >= 4) {
+                message = 'まずまずです。間違えた問題を復習して、さらに理解を深めましょう。';
+            } else {
+                message = 'まだ伸びしろがありますね！もう一度挑戦して、知識を定着させましょう。';
+            }
+            resultMessageEl.textContent = message;
+        }
+        
+        function returnToStart() {
+            quizScreen.classList.add('hidden');
+            resultScreen.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+            if (!modal.classList.contains('hidden')) {
+                closeModal();
+            }
+        }
+
+        startBtn.addEventListener('click', startQuiz);
+        retryBtn.addEventListener('click', startQuiz);
+        
+        homeBtns.forEach(btn => {
+            btn.addEventListener('click', returnToStart);
+        });
+        
+        nextBtn.addEventListener('click', () => {
+            closeModal();
+            setTimeout(handleNextButton, 100); 
+        });
+
+        modalClose.addEventListener('click', closeModal);
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                closeModal();
+            }
+        });
+    });
+    </script>
+</body>
+</html>
